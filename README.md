@@ -66,5 +66,5 @@ vznikne jen debug APK v Actions → Artifacts.
 | `LibraryActivity.kt` | seznam knih |
 | `SettingsActivity.kt` | nastavení |
 | `ToggleActivity.kt` | Hrát/Pauza pro tlačítko XCover |
-| `Ui.kt` | společný vzhled, čtení tlačítek nahlas |
+| `Ui.kt` | společný vzhled (velké písmo, kontrast, tlačítka) |
 | `Prefs.kt` | nastavení a uložené pozice |
