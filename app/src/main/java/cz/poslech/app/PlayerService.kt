@@ -256,6 +256,8 @@ class PlayerService : Service() {
         releasePlayer()
         preparing = true
         pendingSeek = startMs
+        // Novou kapitolu uložit hned, ne až za 5 s.
+        prefs.savePlace(b.id, chapter, startMs)
         val p = MediaPlayer()
         player = p
         p.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
@@ -328,7 +330,9 @@ class PlayerService : Service() {
 
     private fun saveNow() {
         val b = book ?: return
-        val ms = try { player?.currentPosition?.toLong() } catch (_: Exception) { null } ?: return
+        // Během otevírání kapitoly přehrávač ještě neví, kde je — uložit cílové místo.
+        val ms = if (preparing || player == null) pendingSeek
+        else try { player?.currentPosition?.toLong() } catch (_: Exception) { null } ?: return
         prefs.savePlace(b.id, chapter, ms)
     }
 
