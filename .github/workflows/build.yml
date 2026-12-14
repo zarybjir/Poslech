@@ -1,0 +1,111 @@
+# Sestavení APK na GitHubu.
+#
+# Podepisování (aby šly aktualizace instalovat přes starou verzi) — dva secrets
+# v Settings > Secrets and variables > Actions:
+#   PMT_KEYSTORE_B64       klíč release.p12 zakódovaný v base64
+#   PMT_KEYSTORE_PASSWORD  heslo ke klíči
+# S nimi vznikne podepsaná app-release.apk. Bez nich jen debug APK
+# s náhodným klíčem (aktualizace přes ni nepůjdou).
+#
+# Každé podepsané sestavení z main se vydá jako GitHub Release "v<verze>"
+# — z něj umí appku sama aktualizovat aplikace Obtainium.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Sestavení smí repozitář jen číst. Zapisovat (vydání) smí až zvláštní
+# úloha release, která už nespouští žádný kód z projektu.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      signed: ${{ steps.info.outputs.signed }}
+    env:
+      KS_B64: ${{ secrets.PMT_KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Keystore
+        if: env.KS_B64 != ''
+        run: |
+          echo "$KS_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "PMT_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          PMT_KEYSTORE_PASSWORD: ${{ secrets.PMT_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          # Bez klíče: debug APK + kontrolní (nepodepsaný) release build,
+          # ať se chyby release buildu ukážou hned.
+          TASKS="assembleDebug assembleRelease"
+          if [ -n "${PMT_KEYSTORE:-}" ] && [ -n "${PMT_KEYSTORE_PASSWORD:-}" ]; then TASKS="assembleRelease"; fi
+          set +e
+          ./gradlew --no-daemon --console=plain $TASKS > build.log 2>&1
+          rc=$?
+          set -e
+          cat build.log
+          if [ $rc -ne 0 ]; then
+            # Skutečnou chybu ukázat jako anotaci, ať je vidět bez otevírání logu.
+            msg=$(grep -E "^e: |error:|What went wrong|Could not|> |FAILURE|Caused by" build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Gradle build failed::${msg}"
+            exit $rc
+          fi
+          rm -f app/build/outputs/apk/release/*-unsigned.apk
+
+      - name: Info
+        id: info
+        run: |
+          echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poslech-apk
+          path: app/build/outputs/apk/**/*.apk
+
+  # Vydání: každé podepsané sestavení z main vyjde jako GitHub Release
+  # "v<verze>". Z něj si appku umí sama aktualizovat aplikace Obtainium.
+  release:
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: poslech-apk
+          path: apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          APK="poslech-$VERSION.apk"
+          cp apk/release/app-release.apk "$APK"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$VERSION" "$APK" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "Poslech $VERSION" \
+              --notes "Automatické vydání z větve main."
+          fi
