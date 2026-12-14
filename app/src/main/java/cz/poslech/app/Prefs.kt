@@ -18,8 +18,6 @@ class Prefs(context: Context) {
     val speed get() = i(K_SPEED)
     val skipSec get() = i(K_SKIP)
     val rewindSec get() = i(K_REWIND)
-    val announce get() = b(K_ANNOUNCE)
-    val speakButtons get() = b(K_SPEAK_BUTTONS)
     val theme get() = s(K_THEME)
     val textScale get() = i(K_TEXT_SCALE)
     /** Kde hledat knihy: "" = Stažené soubory, "*" = celý telefon, jinak cesta složky. */
@@ -59,8 +57,6 @@ class Prefs(context: Context) {
         const val K_SPEED = "speed"
         const val K_SKIP = "skip"
         const val K_REWIND = "rewind"
-        const val K_ANNOUNCE = "announce"
-        const val K_SPEAK_BUTTONS = "speak_buttons"
         const val K_THEME = "theme"
         const val K_TEXT_SCALE = "text_scale"
         const val K_FOLDER = "folder"
@@ -69,8 +65,6 @@ class Prefs(context: Context) {
         const val K_SLEEP_LAST = "sleep_last"
 
         val DEF_BOOL = mapOf(
-            K_ANNOUNCE to true,
-            K_SPEAK_BUTTONS to true,
             K_HEADSET_CHAPTERS to false,
             K_SLEEP_FADE to true,
         )

@@ -19,10 +19,6 @@ class SettingsActivity : Activity() {
         build()
     }
 
-    override fun onDestroy() {
-        ui.release()
-        super.onDestroy()
-    }
 
     private fun build() {
         ui = Ui(this)
@@ -43,9 +39,6 @@ class SettingsActivity : Activity() {
             listOf(10 to "10 sekund", 15 to "15 sekund", 30 to "30 sekund", 60 to "1 minuta"))
         choice("Po pauze se vrátit", Prefs.K_REWIND, ui.p.rewindSec,
             listOf(0 to "Nevracet", 5 to "o 5 sekund", 10 to "o 10 sekund", 30 to "o 30 sekund"))
-        toggle("Hlasová hlášení", Prefs.K_ANNOUNCE, ui.p.announce,
-            "Řekne název knihy, kapitolu, „Pauza“, časovač…")
-        toggle("Podržením tlačítka přečíst jeho název", Prefs.K_SPEAK_BUTTONS, ui.p.speakButtons, "")
         toggle("Tlačítka ⏮ ⏭ na sluchátkách mění kapitolu", Prefs.K_HEADSET_CHAPTERS, ui.p.headsetChapters,
             "Jinak posouvají o kus zpět a vpřed.")
         toggle("Před vypnutím pomalu ztišit", Prefs.K_SLEEP_FADE, ui.p.sleepFade, "")
@@ -80,9 +73,7 @@ class SettingsActivity : Activity() {
                         .setTitle("Kde jsou knihy?")
                         .setItems(opts.map { it.second }.toTypedArray()) { _, i ->
                             ui.p.sp.edit().putString(Prefs.K_FOLDER, opts[i].first).apply()
-                            if (ui.p.speakButtons) ui.say(opts[i].second.substringBefore("  ("))
                             Thread { Library.load(this) }.start()
-                            ui.release()
                             build()
                         }
                         .setNegativeButton("Zpět", null)
@@ -110,7 +101,6 @@ class SettingsActivity : Activity() {
             ui.p.sp.edit().putBoolean(key, cur).apply()
             b.text = text(cur)
             b.contentDescription = "$label, ${if (cur) "zapnuto" else "vypnuto"}"
-            if (ui.p.speakButtons) ui.say(if (cur) "Zapnuto" else "Vypnuto")
             after()
         }
         b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -134,8 +124,6 @@ class SettingsActivity : Activity() {
                 .setTitle(label)
                 .setItems(options.map { it.second }.toTypedArray()) { _, i ->
                     save(options[i].first)
-                    if (ui.p.speakButtons) ui.say(options[i].second)
-                    ui.release()
                     build() // překreslit s novou hodnotou (a případně novými barvami)
                 }
                 .setNegativeButton("Zpět", null)

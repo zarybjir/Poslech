@@ -19,14 +19,10 @@ import android.media.MediaPlayer
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
 
 /**
  * Přehrávání běží tady, ne v obrazovce appky — proto hraje i se zhasnutým
@@ -40,8 +36,6 @@ class PlayerService : Service() {
     private lateinit var session: MediaSession
     private lateinit var audio: AudioManager
     private var focusRequest: AudioFocusRequest? = null
-    private var tts: TextToSpeech? = null
-    @Volatile private var ttsReady = false
 
     var book: Book? = null
         private set
@@ -90,7 +84,6 @@ class PlayerService : Service() {
         abandonFocus()
         session.isActive = false
         session.release()
-        tts?.shutdown()
         super.onDestroy()
     }
 
@@ -120,10 +113,7 @@ class PlayerService : Service() {
 
     fun openBook(id: String, autoplay: Boolean) {
         if (id.isEmpty()) return
-        val b = Library.find(this, id) ?: run {
-            say("Knihu jsem nenašel.")
-            return
-        }
+        val b = Library.find(this, id) ?: return
         if (book?.id == id && player != null) {
             if (autoplay && !isPlaying) play()
             return
@@ -139,13 +129,7 @@ class PlayerService : Service() {
         if (place != null && System.currentTimeMillis() - place.savedAt > 60_000L) {
             ms = (ms - prefs.rewindSec * 1000L).coerceAtLeast(0L)
         }
-        if (autoplay && prefs.announce) {
-            releasePlayer()
-            preparing = true // během hlášení držet službu v popředí
-            say("${b.title}. Kapitola ${chapter + 1}.") { loadChapter(ms, true) }
-        } else {
-            loadChapter(ms, autoplay)
-        }
+        loadChapter(ms, autoplay)
     }
 
     fun toggle() = if (isPlaying) pause() else play()
@@ -153,7 +137,7 @@ class PlayerService : Service() {
     fun play() {
         val b = book
         if (b == null) {
-            if (prefs.lastBook.isNotEmpty()) openBook(prefs.lastBook, true) else say("Nejdřív vyber knihu.")
+            if (prefs.lastBook.isNotEmpty()) openBook(prefs.lastBook, true)
             return
         }
         val p = player
@@ -175,7 +159,7 @@ class PlayerService : Service() {
         updateSession()
     }
 
-    fun pause(announce: Boolean = false) {
+    fun pause() {
         val p = player
         if (p != null && isPlaying) {
             p.pause()
@@ -184,7 +168,6 @@ class PlayerService : Service() {
             saveNow()
             updateSession()
             leaveForeground()
-            if (announce && prefs.announce) say("Pauza.")
         }
     }
 
@@ -233,13 +216,7 @@ class PlayerService : Service() {
         }
         val wasPlaying = isPlaying || preparing
         chapter = index
-        if (prefs.announce && wasPlaying) {
-            releasePlayer()
-            preparing = true
-            say("Kapitola ${index + 1}.") { loadChapter(startMs, true) }
-        } else {
-            loadChapter(startMs, wasPlaying)
-        }
+        loadChapter(startMs, wasPlaying)
     }
 
     fun setSleep(minutes: Int) {
@@ -247,17 +224,14 @@ class PlayerService : Service() {
         when {
             minutes == 0 -> {
                 sleepAt = 0; sleepEndOfChapter = false
-                if (prefs.announce) say("Časovač vypnut.")
             }
             minutes < 0 -> {
                 sleepAt = 0; sleepEndOfChapter = true
-                if (prefs.announce) say("Vypnu se na konci kapitoly.")
             }
             else -> {
                 sleepEndOfChapter = false
                 sleepAt = System.currentTimeMillis() + minutes * 60_000L
                 prefs.sp.edit().putInt(Prefs.K_SLEEP_LAST, minutes).apply()
-                if (prefs.announce) say("Vypnu se za ${Library.spokenDuration(minutes * 60_000L)}.")
                 main.post(sleepTick)
             }
         }
@@ -304,7 +278,6 @@ class PlayerService : Service() {
                 isPlaying = false
                 changeChapter(chapter + 1)
                 pause()
-                say("Dobrou noc.")
                 return@setOnCompletionListener
             }
             changeChapter(chapter + 1)
@@ -312,7 +285,6 @@ class PlayerService : Service() {
         p.setOnErrorListener { _, _, _ ->
             preparing = false
             isPlaying = false
-            say("Kapitolu ${chapter + 1} nejde přehrát. Přeskakuji.")
             main.postDelayed({ changeChapter(chapter + 1) }, 3000)
             true
         }
@@ -321,7 +293,6 @@ class PlayerService : Service() {
             p.prepareAsync()
         } catch (_: Exception) {
             preparing = false
-            say("Soubor nejde otevřít.")
         }
         updateSession()
     }
@@ -353,7 +324,6 @@ class PlayerService : Service() {
         prefs.markFinished(b.id, true)
         updateSession()
         leaveForeground()
-        say("Konec knihy ${b.title}.")
     }
 
     private fun saveNow() {
@@ -386,7 +356,6 @@ class PlayerService : Service() {
                     sleepAt = 0
                     pause()
                     p?.setVolume(1f, 1f)
-                    say("Dobrou noc.")
                 }
                 left < 30_000 && prefs.sleepFade && p != null && isPlaying -> {
                     // Posledních 30 s pomalu ztišit.
@@ -576,47 +545,6 @@ class PlayerService : Service() {
         else @Suppress("DEPRECATION") stopForeground(false)
         foreground = false
         notifyNow()
-    }
-
-    // ------------------------------------------------------------------
-    // Hlasová hlášení (krátká, offline hlas telefonu)
-
-    private fun say(text: String, then: (() -> Unit)? = null) {
-        if (!prefs.announce) { then?.let { main.post(it) }; return }
-        val t = tts
-        if (t == null) {
-            tts = TextToSpeech(applicationContext) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-                if (ttsReady) {
-                    tts?.language = Locale("cs", "CZ")
-                    tts?.setAudioAttributes(
-                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                    )
-                }
-                main.post { speakNow(text, then) }
-            }
-            return
-        }
-        speakNow(text, then)
-    }
-
-    private fun speakNow(text: String, then: (() -> Unit)?) {
-        val t = tts
-        if (t == null || !ttsReady) { then?.let { main.post(it) }; return }
-        var done = false
-        val finish = Runnable { if (!done) { done = true; then?.invoke() } }
-        if (then != null) {
-            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onDone(id: String?) { main.post(finish) }
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) { main.post(finish) }
-            })
-            // Pojistka: kdyby hlas neodpověděl, za 6 s se pokračuje stejně.
-            main.postDelayed(finish, 6000)
-        }
-        t.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "u" + System.nanoTime())
     }
 
     companion object {

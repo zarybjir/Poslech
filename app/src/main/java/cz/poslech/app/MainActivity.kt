@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Nastavení (barvy, písmo) se mohla změnit — postavit obrazovku znovu.
-        if (ui.p.theme != themeBuilt || ui.p.textScale != scaleBuilt) { ui.release(); build() }
+        if (ui.p.theme != themeBuilt || ui.p.textScale != scaleBuilt) build()
         PlayerService.listener = { main.post { refresh() } }
         main.post(tick)
         refresh()
@@ -47,10 +47,6 @@ class MainActivity : Activity() {
         main.removeCallbacks(tick)
     }
 
-    override fun onDestroy() {
-        ui.release()
-        super.onDestroy()
-    }
 
     private var themeBuilt = ""
     private var scaleBuilt = 0

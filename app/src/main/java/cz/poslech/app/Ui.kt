@@ -5,22 +5,17 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.speech.tts.TextToSpeech
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.widget.Button
 import android.widget.TextView
-import java.util.Locale
 
 /**
  * Společný vzhled: velké písmo, vysoký kontrast, velká tlačítka.
- * Podržením tlačítka se jeho název přečte nahlas (dá se vypnout).
  */
 class Ui(private val a: Activity) {
     val p = Prefs(a)
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
 
     val bg: Int
     val fg: Int
@@ -51,7 +46,7 @@ class Ui(private val a: Activity) {
         return t
     }
 
-    /** Velké tlačítko. [speak] = co říct nahlas při podržení. */
+    /** Velké tlačítko. [speak] = popis pro čtečku obrazovky telefonu. */
     fun button(label: String, size: Float, speak: String = label, onClick: () -> Unit): Button {
         val b = Button(a)
         b.text = label
@@ -67,11 +62,6 @@ class Ui(private val a: Activity) {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             onClick()
         }
-        b.setOnLongClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            if (p.speakButtons) say(speak)
-            true
-        }
         return b
     }
 
@@ -84,26 +74,6 @@ class Ui(private val a: Activity) {
             addState(intArrayOf(android.R.attr.state_pressed), shape(bg, color))
             addState(intArrayOf(), shape(color, color))
         }
-    }
-
-    fun say(text: String) {
-        val t = tts
-        if (t == null) {
-            tts = TextToSpeech(a.applicationContext) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-                if (ttsReady) {
-                    tts?.language = Locale("cs", "CZ")
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "b")
-                }
-            }
-            return
-        }
-        if (ttsReady) t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "b")
-    }
-
-    fun release() {
-        tts?.shutdown()
-        tts = null
     }
 
     companion object {

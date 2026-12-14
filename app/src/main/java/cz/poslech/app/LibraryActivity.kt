@@ -58,10 +58,6 @@ class LibraryActivity : Activity() {
 
         list.adapter = adapter
         list.setOnItemClickListener { _, _, i, _ -> openPlayer(books[i].id) }
-        list.setOnItemLongClickListener { _, _, i, _ ->
-            if (ui.p.speakButtons) ui.say(describe(books[i]))
-            true
-        }
         if (hasPermission()) {
             val cached = Library.cached()
             if (cached != null) { folderShown = ui.p.folder; show(cached) } else reload()
@@ -122,10 +118,6 @@ class LibraryActivity : Activity() {
         reload()
     }
 
-    override fun onDestroy() {
-        ui.release()
-        super.onDestroy()
-    }
 
     private fun reload() {
         folderShown = ui.p.folder
