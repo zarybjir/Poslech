@@ -36,7 +36,7 @@ class SettingsActivity : Activity() {
 
         add(ui.button("◀ Zpět", 24f, "Zpět k přehrávači") { finish() })
 
-        choice("Rychlost čtení", Prefs.K_SPEED, ui.p.speed,
+        choice("Rychlost přehrávání", Prefs.K_SPEED, ui.p.speed,
             listOf(75 to "Pomaleji (0,75×)", 90 to "Trochu pomaleji (0,9×)", 100 to "Normálně",
                 110 to "Trochu rychleji (1,1×)", 125 to "Rychleji (1,25×)", 150 to "Hodně rychle (1,5×)"))
         choice("Posun tlačítky ⏪ ⏩", Prefs.K_SKIP, ui.p.skipSec,

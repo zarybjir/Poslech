@@ -90,7 +90,7 @@ class LibraryActivity : Activity() {
     }
 
     private fun progressText(b: Book): String {
-        if (ui.p.isFinished(b.id)) return "dočteno"
+        if (ui.p.isFinished(b.id)) return "dohráno"
         val place = ui.p.place(b.id) ?: return "nová"
         val total = b.durationMs
         if (total <= 0) return "rozposlechnuto"

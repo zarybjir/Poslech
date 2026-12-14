@@ -10,7 +10,7 @@ který špatně vidí.
 - **Pamatuje si, kde v každé knize skončil.** Ukládá se každých 5 sekund.
   Po delší pauze se kousek vrátí, ať se dá navázat.
 - **Hlasová hlášení:** název knihy a kapitoly, „Pauza“, časovač, konec
-  knihy. Podržením tlačítka se přečte jeho název.
+  knihy. Podržením tlačítka telefon řekne jeho název (knihy samotné se jen přehrávají).
 - **Časovač spánku:** za 15, 30, 45 minut, hodinu nebo na konci kapitoly,
   na konci pomalu ztiší.
 - **Tlačítko XCover:** zvláštní položka „Poslech – Hrát/Pauza“ jde
