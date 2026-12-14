@@ -53,14 +53,46 @@ class SettingsActivity : Activity() {
             listOf("yellow" to "Žlutá na černé", "white" to "Bílá na černé", "light" to "Černá na bílé"), rebuild = true)
         choice("Velikost písma", Prefs.K_TEXT_SCALE, ui.p.textScale,
             listOf(100 to "Normální", 120 to "Větší", 140 to "Velké", 160 to "Hodně velké"), rebuild = true)
-        toggle("Hledat knihy v celém telefonu", Prefs.K_EVERYWHERE, ui.p.searchEverywhere,
-            "Jinak jen ve Stažených souborech.") { Thread { Library.load(this) }.start() }
+        folderButton()
 
         add(ui.text(
             "Tip: na boční tlačítko XCover si v nastavení telefonu (Pokročilé funkce → Tlačítko XCover) " +
                 "nastav aplikaci „Poslech – Hrát/Pauza“. Pak jde knihu spustit a zastavit bez dívání.",
             18f
         ).apply { setPadding(0, ui.dp(16), 0, 0) })
+    }
+
+    /** Výběr složky s knihami ze seznamu složek, kde jsou zvukové soubory. */
+    private fun folderButton() {
+        val cur = when (ui.p.folder) { "" -> "Stažené soubory"; "*" -> "Celý telefon"; else -> ui.p.folder }
+        val b = ui.button("Složka s knihami:\n▸ $cur", 22f, "Složka s knihami: $cur") {
+            Thread {
+                val folders = Library.audioFolders(this)
+                runOnUiThread {
+                    val opts = ArrayList<Pair<String, String>>()
+                    opts.add("" to "Stažené soubory (Download)")
+                    opts.add("*" to "Celý telefon")
+                    for ((f, n) in folders) {
+                        if (f.equals("Download", true)) continue
+                        opts.add(f to "$f  ($n souborů)")
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Kde jsou knihy?")
+                        .setItems(opts.map { it.second }.toTypedArray()) { _, i ->
+                            ui.p.sp.edit().putString(Prefs.K_FOLDER, opts[i].first).apply()
+                            if (ui.p.speakButtons) ui.say(opts[i].second.substringBefore("  ("))
+                            Thread { Library.load(this) }.start()
+                            ui.release()
+                            build()
+                        }
+                        .setNegativeButton("Zpět", null)
+                        .show()
+                }
+            }.start()
+        }
+        b.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        add(b)
+        add(ui.text("Každá podsložka je jedna kniha, soubory v ní jsou kapitoly.", 16f))
     }
 
     private fun add(v: android.view.View, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {

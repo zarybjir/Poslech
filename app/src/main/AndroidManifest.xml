@@ -29,8 +29,9 @@
         android:supportsRtl="false"
         android:theme="@style/AppTheme">
 
+        <!-- Úvodní obrazovka = seznam knih. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".LibraryActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait">
@@ -39,6 +40,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Přehrávač. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait" />
 
         <!-- Druhá ikona: jen přepne Hrát/Pauza (na tlačítko XCover nebo na plochu). -->
         <activity
@@ -56,10 +64,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".LibraryActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
         <activity
             android:name=".SettingsActivity"
             android:exported="false"

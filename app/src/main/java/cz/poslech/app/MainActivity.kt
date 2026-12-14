@@ -1,11 +1,8 @@
 package cz.poslech.app
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,7 +30,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         build()
-        askPermissions()
     }
 
     override fun onResume() {
@@ -92,7 +88,12 @@ class MainActivity : Activity() {
             ui.button("Kapitola ⏭", 22f, "Další kapitola") { PlayerService.send(this, PlayerService.ACT_NEXT) },
         ), weighted(1.4f))
         root.addView(row(
-            ui.button("📚 Knihy", 22f, "Seznam knih") { startActivity(Intent(this, LibraryActivity::class.java)) },
+            ui.button("📚 Knihy", 22f, "Seznam knih") {
+                // Zpět na seznam knih (je to úvodní obrazovka appky).
+                startActivity(Intent(this, LibraryActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                finish()
+            },
             ui.button("🌙 Spánek", 22f, "Časovač vypnutí") { sleepDialog() },
             ui.button("⚙", 26f, "Nastavení") { startActivity(Intent(this, SettingsActivity::class.java)) },
         ), weighted(1.4f))
@@ -182,32 +183,6 @@ class MainActivity : Activity() {
             dlg.dismiss()
         }
         dlg.show()
-    }
-
-    private fun askPermissions() {
-        val need = ArrayList<String>()
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                need.add(Manifest.permission.READ_MEDIA_AUDIO)
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                need.add(Manifest.permission.POST_NOTIFICATIONS)
-        } else if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            need.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 1)
-        else loadLibrary()
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, results)
-        loadLibrary()
-    }
-
-    private fun loadLibrary() {
-        Thread {
-            Library.load(this)
-            main.post { refresh() }
-        }.start()
     }
 
     companion object {

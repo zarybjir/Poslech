@@ -36,13 +36,15 @@ object Library {
     /** Načte knihy znovu (pomalejší; volat mimo hlavní vlákno). */
     fun load(context: Context): List<Book> {
         val p = Prefs(context)
-        val files = query(context, p.searchEverywhere)
-        // Seskupit podle složky. Soubory přímo ve Stažených jsou každý svou knihou.
+        val chosen = p.folder
+        val files = query(context).filter { inChosen(it.folder, chosen) }
+        // Seskupit podle složky. Soubory přímo ve vybrané složce (nebo ve Stažených)
+        // jsou každý svou knihou; podsložka = jedna kniha.
         val groups = LinkedHashMap<String, MutableList<Triple<Uri, String, Long>>>()
         for (f in files) {
             val folder = f.folder.trimEnd('/')
-            val looseInRoot = folder.equals("Download", true) || folder.equals("Downloads", true) ||
-                folder.isEmpty()
+            val looseInRoot = folder.isEmpty() || isDownloadsRoot(folder) ||
+                (chosen.isNotEmpty() && chosen != "*" && folder.equals(chosen, true))
             val key = if (looseInRoot) "$folder/${f.name}" else folder
             groups.getOrPut(key) { ArrayList() }.add(Triple(f.uri, f.name, f.durationMs))
         }
@@ -58,7 +60,34 @@ object Library {
 
     private class FileRow(val uri: Uri, val name: String, val folder: String, val durationMs: Long)
 
-    private fun query(context: Context, everywhere: Boolean): List<FileRow> {
+    /**
+     * Složky, ve kterých jsou nějaké zvukové soubory, s počtem souborů —
+     * pro výběr v nastavení (nikdo nemusí nic hledat ve správci souborů).
+     * Podsložky se sčítají do nadřazené, ať seznam není dlouhý.
+     */
+    fun audioFolders(context: Context): List<Pair<String, Int>> {
+        val counts = HashMap<String, Int>()
+        for (f in query(context)) {
+            val parts = f.folder.split('/').filter { it.isNotEmpty() }
+            // Ukázat 1. a 2. úroveň (např. „Music“ i „Music/Audioknihy“).
+            for (depth in 1..minOf(2, parts.size)) {
+                val key = parts.take(depth).joinToString("/")
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        return counts.entries.sortedWith { a, b -> naturalCompare(a.key, b.key) }.map { it.key to it.value }
+    }
+
+    private fun inChosen(folder: String, chosen: String): Boolean = when (chosen) {
+        "" -> isDownloads(folder)
+        "*" -> true
+        else -> folder.equals(chosen, true) || folder.startsWith("$chosen/", true)
+    }
+
+    private fun isDownloadsRoot(folder: String) =
+        folder.equals("Download", true) || folder.equals("Downloads", true)
+
+    private fun query(context: Context): List<FileRow> {
         val out = ArrayList<FileRow>()
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val useRelative = Build.VERSION.SDK_INT >= 29
@@ -89,13 +118,12 @@ object Library {
                         folder = if (idx >= 0) folder.substring(idx + 3) else folder.substringAfter("/storage/").substringAfter('/')
                     }
                     folder = folder.trimEnd('/')
-                    if (!everywhere && !isDownloads(folder)) continue
                     val uri = ContentUris.withAppendedId(collection, c.getLong(iId))
                     out.add(FileRow(uri, name, folder, c.getLong(iDur)))
                 }
             }
         } catch (_: SecurityException) {
-            // Bez povolení „Hudba a zvuk“ nic nenajdeme; MainActivity o něj požádá.
+            // Bez povolení „Hudba a zvuk“ nic nenajdeme; LibraryActivity o něj požádá.
         }
         return out
     }

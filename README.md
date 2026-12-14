@@ -19,10 +19,19 @@ který špatně vidí.
 
 ## Kde má knihy
 
-Ve **Stažených souborech** (složka `Download`). Každá kniha ve vlastní
-složce, soubory v ní jsou kapitoly a řadí se podle čísla v názvu
-(„2“ je před „10“). Samostatný soubor přímo ve Stažených je kniha o jedné
-kapitole. V nastavení jde zapnout hledání v celém telefonu.
+Po spuštění se rovnou ukáže **seznam knih**: nahoře velký pruh
+„▶ Pokračovat: …“ s naposledy poslouchanou knihou, pod ním všechny knihy.
+
+Knihy se hledají ve **Stažených souborech** (složka `Download`). Jinou
+složku jde vybrat v ⚙ Nastavení → Složka s knihami: appka sama nabídne
+složky, ve kterých našla zvukové soubory, nebo celý telefon.
+
+Každá podsložka je jedna kniha, soubory v ní jsou kapitoly a řadí se podle
+čísla v názvu („2“ je před „10“). Samostatný soubor přímo ve vybrané
+složce je kniha o jedné kapitole.
+
+Formáty: mp3, m4a, m4b, aac, ogg, opus, flac, wav, wma, amr. Neumí knihy
+chráněné proti kopírování (např. `.aax` z Audible).
 
 ## Ovládání
 

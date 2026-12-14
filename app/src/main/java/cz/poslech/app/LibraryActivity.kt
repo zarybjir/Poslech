@@ -13,8 +13,8 @@ import android.widget.ListView
 import android.widget.TextView
 
 /**
- * Seznam knih: naposledy poslouchané nahoře, velké řádky.
- * Klepnutí knihu spustí a vrátí se do přehrávače.
+ * Úvodní obrazovka: rovnou seznam knih (naposledy poslouchané nahoře)
+ * a nahoře velký pruh „Pokračovat“. Klepnutí knihu spustí a otevře přehrávač.
  */
 class LibraryActivity : Activity() {
 
@@ -27,17 +27,25 @@ class LibraryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this)
+        themeShown = ui.p.theme
+        scaleShown = ui.p.textScale
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ui.bg)
             setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(10))
         }
+        resume = ui.button("", 24f, "Pokračovat") { openPlayer(ui.p.lastBook) }
+        resume.maxLines = 3
+        root.addView(resume, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(110)))
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        top.addView(ui.button("◀ Zpět", 22f, "Zpět k přehrávači") { finish() },
-            LinearLayout.LayoutParams(0, ui.dp(72), 1f))
         top.addView(ui.button("↻ Hledat znovu", 20f, "Znovu najít knihy") { reload() },
-            LinearLayout.LayoutParams(0, ui.dp(72), 1f).apply { leftMargin = ui.dp(6) })
-        root.addView(top)
+            LinearLayout.LayoutParams(0, ui.dp(64), 1f))
+        top.addView(ui.button("⚙ Nastavení", 20f, "Nastavení") {
+            startActivity(android.content.Intent(this, SettingsActivity::class.java))
+        }, LinearLayout.LayoutParams(0, ui.dp(64), 1f).apply { leftMargin = ui.dp(6) })
+        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = ui.dp(6)
+        })
         info = ui.text("Hledám knihy…", 20f).apply { setPadding(0, ui.dp(8), 0, ui.dp(8)) }
         root.addView(info)
         list = ListView(this).apply {
@@ -49,17 +57,69 @@ class LibraryActivity : Activity() {
         setContentView(root)
 
         list.adapter = adapter
-        list.setOnItemClickListener { _, _, i, _ ->
-            val b = books[i]
-            PlayerService.send(this, PlayerService.ACT_OPEN) { putExtra(PlayerService.EXTRA_BOOK, b.id) }
-            finish()
-        }
+        list.setOnItemClickListener { _, _, i, _ -> openPlayer(books[i].id) }
         list.setOnItemLongClickListener { _, _, i, _ ->
             if (ui.p.speakButtons) ui.say(describe(books[i]))
             true
         }
-        val cached = Library.cached()
-        if (cached != null) show(cached) else reload()
+        if (hasPermission()) {
+            val cached = Library.cached()
+            if (cached != null) { folderShown = ui.p.folder; show(cached) } else reload()
+        } else askPermission()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Nastavení (složka, barvy, písmo) se mohla změnit.
+        if (ui.p.folder != folderShown && hasPermission()) reload()
+        if (ui.p.theme != themeShown || ui.p.textScale != scaleShown) recreate()
+        showResume()
+        adapter.notifyDataSetChanged()
+    }
+
+    private var folderShown: String? = null
+    private lateinit var themeShown: String
+    private var scaleShown = 0
+    private lateinit var resume: android.widget.Button
+
+    /** Spustí knihu a otevře přehrávač. */
+    private fun openPlayer(id: String) {
+        if (id.isEmpty()) return
+        PlayerService.send(this, PlayerService.ACT_OPEN) { putExtra(PlayerService.EXTRA_BOOK, id) }
+        startActivity(android.content.Intent(this, MainActivity::class.java))
+    }
+
+    private fun showResume() {
+        val last = Library.cached()?.firstOrNull { it.id == ui.p.lastBook }
+        if (last == null) {
+            resume.visibility = View.GONE
+            return
+        }
+        resume.visibility = View.VISIBLE
+        val playing = PlayerService.instance?.let { it.book?.id == last.id && it.isPlaying } == true
+        resume.text = (if (playing) "🔊 Hraje: " else "▶ Pokračovat: ") + last.title
+        resume.contentDescription = (if (playing) "Hraje " else "Pokračovat v knize ") + last.title
+    }
+
+    private fun hasPermission(): Boolean {
+        val perm = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
+        else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        return checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun askPermission() {
+        val need = ArrayList<String>()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            need.add(android.Manifest.permission.READ_MEDIA_AUDIO)
+            need.add(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else need.add(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        info.text = "Appka potřebuje povolení k hudbě a zvuku, jinak knihy nenajde. Potvrď ho, prosím."
+        requestPermissions(need.toTypedArray(), 1)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        reload()
     }
 
     override fun onDestroy() {
@@ -68,6 +128,7 @@ class LibraryActivity : Activity() {
     }
 
     private fun reload() {
+        folderShown = ui.p.folder
         info.text = "Hledám knihy…"
         Thread {
             val b = Library.load(this)
@@ -81,12 +142,13 @@ class LibraryActivity : Activity() {
             compareByDescending<Book> { ui.p.lastListened(it.id) }
                 .thenComparator { a, b -> Library.naturalCompare(a.title, b.title) }
         )
+        val where = when (ui.p.folder) { "" -> "ve Stažených souborech"; "*" -> "v telefonu"; else -> "ve složce ${ui.p.folder}" }
         info.text = if (books.isEmpty()) {
-            "Žádné knihy jsem nenašel.\n\nDej knihy do složky Stažené soubory (Download), " +
-                "každou knihu do vlastní složky. Pak klepni na ↻ Hledat znovu.\n\n" +
+            "Žádné knihy jsem $where nenašel.\n\nV ⚙ Nastavení → Složka s knihami vyber, kde knihy jsou. " +
                 "Pokud appka nemá povolení „Hudba a zvuk“, povol ho v nastavení telefonu."
-        } else "Knih: ${books.size}. Klepni na knihu a začne hrát."
+        } else "Knihy $where: ${books.size}. Klepni na knihu a začne hrát."
         adapter.notifyDataSetChanged()
+        showResume()
     }
 
     private fun progressText(b: Book): String {

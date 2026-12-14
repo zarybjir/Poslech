@@ -22,7 +22,8 @@ class Prefs(context: Context) {
     val speakButtons get() = b(K_SPEAK_BUTTONS)
     val theme get() = s(K_THEME)
     val textScale get() = i(K_TEXT_SCALE)
-    val searchEverywhere get() = b(K_EVERYWHERE)
+    /** Kde hledat knihy: "" = Stažené soubory, "*" = celý telefon, jinak cesta složky. */
+    val folder get() = s(K_FOLDER)
     val headsetChapters get() = b(K_HEADSET_CHAPTERS)
     val sleepFade get() = b(K_SLEEP_FADE)
     val sleepMinutes get() = i(K_SLEEP_LAST)
@@ -62,7 +63,7 @@ class Prefs(context: Context) {
         const val K_SPEAK_BUTTONS = "speak_buttons"
         const val K_THEME = "theme"
         const val K_TEXT_SCALE = "text_scale"
-        const val K_EVERYWHERE = "everywhere"
+        const val K_FOLDER = "folder"
         const val K_HEADSET_CHAPTERS = "headset_chapters"
         const val K_SLEEP_FADE = "sleep_fade"
         const val K_SLEEP_LAST = "sleep_last"
@@ -70,7 +71,6 @@ class Prefs(context: Context) {
         val DEF_BOOL = mapOf(
             K_ANNOUNCE to true,
             K_SPEAK_BUTTONS to true,
-            K_EVERYWHERE to false,
             K_HEADSET_CHAPTERS to false,
             K_SLEEP_FADE to true,
         )
@@ -83,6 +83,7 @@ class Prefs(context: Context) {
         )
         val DEF_STR = mapOf(
             K_THEME to "yellow",
+            K_FOLDER to "",
         )
     }
 }
