@@ -89,6 +89,15 @@ class PlayerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Appka odsunutá ze seznamu spuštěných aplikací → přestat hrát a skončit. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        pause()
+        leaveForeground()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIF_ID)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Systém dává 5 s na zobrazení oznámení — ukázat ho hned, ať appka nespadne.
         goForeground()
@@ -141,8 +150,9 @@ class PlayerService : Service() {
             return
         }
         val p = player
-        if (p == null || preparing) {
-            if (p == null) loadChapter(prefs.place(b.id)?.ms ?: 0L, true)
+        if (p == null || preparing || broken) {
+            // Žádný nebo pokažený přehrávač → kapitolu otevřít znovu na uloženém místě.
+            if (!preparing) loadChapter(prefs.place(b.id)?.ms ?: 0L, true)
             return
         }
         if (!requestFocus()) return
@@ -173,7 +183,7 @@ class PlayerService : Service() {
 
     fun skip(deltaMs: Long) {
         val p = player ?: return
-        if (preparing) return
+        if (preparing || broken) return
         val target = p.currentPosition + deltaMs
         val dur = p.duration.toLong()
         when {
@@ -193,7 +203,7 @@ class PlayerService : Service() {
 
     fun seekTo(ms: Long) {
         val p = player ?: return
-        if (preparing) return
+        if (preparing || broken) return
         p.seekTo(ms.coerceIn(0L, p.duration.toLong()).toInt())
         saveNow()
         updateSession()
@@ -202,19 +212,19 @@ class PlayerService : Service() {
     /** Na začátek kapitoly; když už na začátku jsme, na předchozí kapitolu. */
     fun previousChapter() {
         val p = player
-        if (p != null && p.currentPosition > 5000) {
+        if (p != null && !preparing && !broken && p.currentPosition > 5000) {
             p.seekTo(0); saveNow(); updateSession()
         } else changeChapter(chapter - 1)
     }
 
-    fun changeChapter(index: Int, startMs: Long = 0L) {
+    fun changeChapter(index: Int, startMs: Long = 0L, play: Boolean? = null) {
         val b = book ?: return
-        if (index < 0) { player?.seekTo(0); return }
+        if (index < 0) { if (!preparing && !broken) player?.seekTo(0); return }
         if (index > b.chapters.lastIndex) {
             finishBook()
             return
         }
-        val wasPlaying = isPlaying || preparing
+        val wasPlaying = play ?: (isPlaying || preparing)
         chapter = index
         loadChapter(startMs, wasPlaying)
     }
@@ -242,10 +252,24 @@ class PlayerService : Service() {
     }
 
     /** Pozice od začátku kapitoly v ms (pro obrazovku). */
-    val positionMs: Long get() = try { player?.currentPosition?.toLong() ?: pendingSeek } catch (_: Exception) { 0L }
-    val chapterDurationMs: Long get() = try {
-        player?.duration?.toLong()?.takeIf { it > 0 } ?: (book?.chapters?.getOrNull(chapter)?.durationMs ?: 0L)
-    } catch (_: Exception) { 0L }
+    // Přehrávače se na pozici a délku smí ptát jen po otevření souboru:
+    // starší Androidy jinak nahlásí chybu (−38) a kapitola by se přeskočila.
+    val positionMs: Long get() {
+        val p = player
+        if (p == null || preparing || broken) return pendingSeek
+        return try { p.currentPosition.toLong() } catch (_: Exception) { pendingSeek }
+    }
+    val chapterDurationMs: Long get() {
+        val fromList = book?.chapters?.getOrNull(chapter)?.durationMs ?: 0L
+        val p = player
+        if (p == null || preparing || broken) return fromList
+        return try { p.duration.toLong().takeIf { it > 0 } ?: fromList } catch (_: Exception) { fromList }
+    }
+
+    /** Přehrávač nahlásil chybu a už se ho na nic neptáme. */
+    @Volatile private var broken = false
+    /** Kolikrát po sobě se kapitolu nepodařilo otevřít (ochrana proti přeskakování celé knihy). */
+    private var failedOpens = 0
 
     // ------------------------------------------------------------------
     // Přehrávač
@@ -267,14 +291,18 @@ class PlayerService : Service() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )
+        broken = false
         p.setOnPreparedListener {
+            if (it !== player) return@setOnPreparedListener
             preparing = false
+            failedOpens = 0
             if (startMs > 0) it.seekTo(startMs.toInt())
             pausedAt = 0
             updateSession()
             if (autoplay) play() else { leaveForeground(); saveNow() }
         }
         p.setOnCompletionListener {
+            if (it !== player || broken) return@setOnCompletionListener
             if (sleepEndOfChapter) {
                 sleepEndOfChapter = false
                 isPlaying = false
@@ -284,10 +312,25 @@ class PlayerService : Service() {
             }
             changeChapter(chapter + 1)
         }
-        p.setOnErrorListener { _, _, _ ->
+        p.setOnErrorListener { mp, _, _ ->
+            if (mp !== player || broken) return@setOnErrorListener true
+            broken = true
+            val wasOpening = preparing
+            val wasPlaying = isPlaying || (preparing && autoplay)
             preparing = false
             isPlaying = false
-            main.postDelayed({ changeChapter(chapter + 1) }, 3000)
+            val here = book?.id
+            main.post {
+                if (book?.id != here) return@post
+                if (wasOpening) {
+                    // Soubor nejde otevřít → další kapitola (nejvýš 3× po sobě).
+                    if (++failedOpens <= 3) changeChapter(chapter + 1, 0L, wasPlaying)
+                    else { failedOpens = 0; releasePlayer(); updateSession(); leaveForeground() }
+                } else {
+                    // Chyba během hraní → stejnou kapitolu otevřít znovu na uloženém místě.
+                    loadChapter(prefs.place(here ?: "")?.ms ?: 0L, wasPlaying)
+                }
+            }
             true
         }
         try {
@@ -295,6 +338,7 @@ class PlayerService : Service() {
             p.prepareAsync()
         } catch (_: Exception) {
             preparing = false
+            broken = true
         }
         updateSession()
     }
@@ -331,7 +375,7 @@ class PlayerService : Service() {
     private fun saveNow() {
         val b = book ?: return
         // Během otevírání kapitoly přehrávač ještě neví, kde je — uložit cílové místo.
-        val ms = if (preparing || player == null) pendingSeek
+        val ms = if (preparing || player == null || broken) pendingSeek
         else try { player?.currentPosition?.toLong() } catch (_: Exception) { null } ?: return
         prefs.savePlace(b.id, chapter, ms)
     }

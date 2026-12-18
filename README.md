@@ -43,6 +43,10 @@ chráněné proti kopírování (např. `.aax` z Audible).
 | 🌙 Spánek | časovač vypnutí |
 | ⚙ | nastavení |
 
+Zavření appky (tlačítko Zpět na seznamu knih, nebo odsunutí ze seznamu
+spuštěných aplikací) přehrávání zastaví. Zhasnutý displej ani tlačítko
+Domů ne.
+
 Sluchátka: jedno stisknutí = hrát/pauza, další/předchozí = posun o kus
 (nebo kapitola, podle nastavení). Vytažení sluchátek knihu zastaví.
 

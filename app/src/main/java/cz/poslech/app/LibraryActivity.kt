@@ -78,6 +78,13 @@ class LibraryActivity : Activity() {
     private var scaleShown = 0
     private lateinit var resume: android.widget.Button
 
+    /** Tlačítko Zpět na úvodní obrazovce appku zavře — a s ní i přehrávání. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (PlayerService.instance != null) PlayerService.send(this, PlayerService.ACT_STOP)
+        finishAndRemoveTask()
+    }
+
     /** Spustí knihu a otevře přehrávač. */
     private fun openPlayer(id: String) {
         if (id.isEmpty()) return
