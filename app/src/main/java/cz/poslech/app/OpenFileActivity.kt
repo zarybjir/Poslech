@@ -6,7 +6,8 @@ import android.os.Bundle
 
 /**
  * „Otevřít v… Poslech“: zvukový soubor ze Stažených, ze Souborů nebo
- * z přílohy se rovnou přehraje v přehrávači (a zapamatuje se pozice).
+ * z přílohy se přehraje v jednoduchém přehrávači a naváže na místo,
+ * kde se naposledy skončilo.
  */
 class OpenFileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,14 +19,18 @@ class OpenFileActivity : Activity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {}
+            val key = Library.fileKey(this, uri)
             val playable = Library.toMediaStoreUri(this, uri)
-            val id = Library.URI_PREFIX + playable
+            Prefs(this).rememberFile(key, playable.toString())
             PlayerService.send(this, PlayerService.ACT_OPEN) {
-                putExtra(PlayerService.EXTRA_BOOK, id)
+                putExtra(PlayerService.EXTRA_BOOK, key)
                 setDataAndType(playable, intent.type)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this, QuickPlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
         }
         finish()
     }

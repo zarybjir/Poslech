@@ -44,6 +44,24 @@ class Prefs(context: Context) {
         pos.edit().putString("k:$bookId", "$chapter:$ms:${System.currentTimeMillis()}").apply()
     }
 
+    /** Adresa souboru otevřeného přes „Otevřít v…“ (podle jeho klíče). */
+    fun fileUri(key: String): String? = pos.getString("uri:$key", null)
+
+    /**
+     * Zapamatovat soubor otevřený přes „Otevřít v…“. Drží se posledních
+     * [MAX_FILES] souborů; u starších se zapomene i pozice.
+     */
+    fun rememberFile(key: String, uri: String) {
+        val list = (pos.getString("soubory", "") ?: "").split('\n').filter { it.isNotEmpty() && it != key }.toMutableList()
+        list.add(0, key)
+        val e = pos.edit().putString("uri:$key", uri)
+        while (list.size > MAX_FILES) {
+            val old = list.removeAt(list.size - 1)
+            e.remove("uri:$old").remove("k:$old").remove("hotovo:$old")
+        }
+        e.putString("soubory", list.joinToString("\n")).apply()
+    }
+
     /** Kdy se v knize naposledy poslouchalo (pro řazení knihovny). */
     fun lastListened(bookId: String): Long = place(bookId)?.savedAt ?: 0L
 
@@ -54,6 +72,7 @@ class Prefs(context: Context) {
     fun isFinished(bookId: String) = pos.getBoolean("hotovo:$bookId", false)
 
     companion object {
+        const val MAX_FILES = 30
         const val K_SPEED = "speed"
         const val K_SKIP = "skip"
         const val K_REWIND = "rewind"

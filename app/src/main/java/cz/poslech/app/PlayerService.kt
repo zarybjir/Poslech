@@ -129,7 +129,9 @@ class PlayerService : Service() {
         }
         saveNow()
         book = b
-        prefs.lastBook = id
+        session.setSessionActivity(openAppIntent())
+        // Jednotlivé soubory z „Otevřít v…“ nemíchat do pruhu „Pokračovat“ u knih.
+        if (!Library.isSingle(id)) prefs.lastBook = id
         prefs.markFinished(id, false)
         val place = prefs.place(id)
         chapter = place?.chapter?.coerceIn(0, b.chapters.lastIndex) ?: 0
@@ -529,11 +531,15 @@ class PlayerService : Service() {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
     }
 
-    private fun openAppIntent(): PendingIntent =
-        PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    /** Klepnutí na oznámení: u souboru z „Otevřít v…“ jednoduchý přehrávač, jinak velký. */
+    private fun openAppIntent(): PendingIntent {
+        val single = book?.id?.let { Library.isSingle(it) } == true
+        val target = if (single) QuickPlayerActivity::class.java else MainActivity::class.java
+        return PendingIntent.getActivity(
+            this, if (single) 1 else 0, Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+    }
 
     private fun action(act: String, icon: Int, title: String, code: Int): Notification.Action {
         val pi = PendingIntent.getService(

@@ -47,6 +47,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Jednoduchý přehrávač pro soubor z „Otevřít v…“ (vlastní úloha:
+             odsunutí ze seznamu aplikací přehrávání zastaví). -->
+        <activity
+            android:name=".QuickPlayerActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="cz.poslech.app.soubor"
+            android:label="@string/app_name"
+            android:screenOrientation="portrait" />
+
         <!-- Úvodní obrazovka = seznam knih. -->
         <activity
             android:name=".LibraryActivity"

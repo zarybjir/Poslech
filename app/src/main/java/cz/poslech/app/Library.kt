@@ -32,16 +32,44 @@ object Library {
 
     fun find(context: Context, id: String): Book? {
         if (id.startsWith(URI_PREFIX)) return single(context, Uri.parse(id.removePrefix(URI_PREFIX)))
+        if (id.startsWith(FILE_PREFIX)) {
+            val uri = Prefs(context).fileUri(id) ?: return null
+            return single(context, Uri.parse(uri), id)
+        }
         return (cache ?: load(context)).firstOrNull { it.id == id }
     }
 
     /** Kniha z jednoho souboru otevřeného přes „Otevřít v…“ (id začíná „uri:“). */
     const val URI_PREFIX = "uri:"
+    /** Soubor otevřený přes „Otevřít v…“, poznaný podle jména a velikosti. */
+    const val FILE_PREFIX = "soubor:"
     private val singles = HashMap<String, Book>()
 
-    fun single(context: Context, uri: Uri): Book {
-        val id = URI_PREFIX + uri
-        singles[id]?.let { return it }
+    fun isSingle(id: String) = id.startsWith(URI_PREFIX) || id.startsWith(FILE_PREFIX)
+
+    /**
+     * Klíč souboru podle jména a velikosti. Stejný soubor tak naváže na
+     * uloženou pozici, i když ho správce souborů pošle pokaždé s jinou adresou.
+     */
+    fun fileKey(context: Context, uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
+        var size = -1L
+        try {
+            context.contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    if (!c.isNull(0)) name = c.getString(0)
+                    if (!c.isNull(1)) size = c.getLong(1)
+                }
+            }
+        } catch (_: Exception) {}
+        return "$FILE_PREFIX$name|$size"
+    }
+
+    fun single(context: Context, uri: Uri, id: String = URI_PREFIX + uri): Book {
+        singles[id]?.let { if (it.chapters.firstOrNull()?.uri == uri) return it }
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Zvukový soubor"
         try {
             context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

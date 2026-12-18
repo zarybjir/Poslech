@@ -32,9 +32,11 @@ Formáty: mp3, m4a, m4b, aac, ogg, opus, flac, wav, wma, amr. Neumí knihy
 chráněné proti kopírování (např. `.aax` z Audible).
 
 **Otevřít v… Poslech:** Poslech se nabízí jako přehrávač zvukových
-souborů, takže jde soubor otevřít přímo ze Stažených, ze Souborů nebo
-z přílohy. Pozice se zapamatuje stejně jako u knih. Když soubor telefon
-přehrát neumí, ukáže se to na obrazovce přehrávače.
+souborů. Takový soubor se přehraje v jednoduchém přehrávači: jen
+▶ HRÁT / ■ STOP a tlustý posuvník po stopě. Appka si pamatuje posledních
+30 takto otevřených souborů (podle jména a velikosti) a při dalším otevření
+naváže. Zpět nebo odsunutí ze seznamu aplikací přehrávání zastaví. Když
+soubor telefon přehrát neumí, ukáže se to na obrazovce.
 
 ## Ovládání
 
