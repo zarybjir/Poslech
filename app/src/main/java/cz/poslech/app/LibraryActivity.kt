@@ -93,7 +93,9 @@ class LibraryActivity : Activity() {
     }
 
     private fun showResume() {
-        val last = Library.cached()?.firstOrNull { it.id == ui.p.lastBook }
+        val id = ui.p.lastBook
+        val last = if (id.startsWith(Library.URI_PREFIX)) PlayerService.instance?.book?.takeIf { it.id == id }
+        else Library.cached()?.firstOrNull { it.id == id }
         if (last == null) {
             resume.visibility = View.GONE
             return

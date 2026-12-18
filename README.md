@@ -31,6 +31,11 @@ složce je kniha o jedné kapitole.
 Formáty: mp3, m4a, m4b, aac, ogg, opus, flac, wav, wma, amr. Neumí knihy
 chráněné proti kopírování (např. `.aax` z Audible).
 
+**Otevřít v… Poslech:** Poslech se nabízí jako přehrávač zvukových
+souborů, takže jde soubor otevřít přímo ze Stažených, ze Souborů nebo
+z přílohy. Pozice se zapamatuje stejně jako u knih. Když soubor telefon
+přehrát neumí, ukáže se to na obrazovce přehrávače.
+
 ## Ovládání
 
 | tlačítko | co dělá |

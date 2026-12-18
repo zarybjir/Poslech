@@ -30,8 +30,61 @@ object Library {
 
     fun cached(): List<Book>? = cache
 
-    fun find(context: Context, id: String): Book? =
-        (cache ?: load(context)).firstOrNull { it.id == id }
+    fun find(context: Context, id: String): Book? {
+        if (id.startsWith(URI_PREFIX)) return single(context, Uri.parse(id.removePrefix(URI_PREFIX)))
+        return (cache ?: load(context)).firstOrNull { it.id == id }
+    }
+
+    /** Kniha z jednoho souboru otevřeného přes „Otevřít v…“ (id začíná „uri:“). */
+    const val URI_PREFIX = "uri:"
+    private val singles = HashMap<String, Book>()
+
+    fun single(context: Context, uri: Uri): Book {
+        val id = URI_PREFIX + uri
+        singles[id]?.let { return it }
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Zvukový soubor"
+        try {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
+            }
+        } catch (_: Exception) {}
+        var dur = 0L
+        try {
+            val r = android.media.MediaMetadataRetriever()
+            r.setDataSource(context, uri)
+            dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            r.release()
+        } catch (_: Exception) {}
+        val b = Book(id, cleanTitle(stripExt(name)), listOf(Chapter(uri, stripExt(name), dur)))
+        singles[id] = b
+        return b
+    }
+
+    /**
+     * Soubor z „Otevřít v…“ zkusit najít v systémovém seznamu médií podle
+     * jména a velikosti: k takové adrese má appka trvalé povolení, k adrese
+     * od správce souborů jen dočasné.
+     */
+    fun toMediaStoreUri(context: Context, uri: Uri): Uri {
+        if (uri.authority == MediaStore.AUTHORITY) return uri
+        try {
+            var name: String? = null
+            var size = -1L
+            context.contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
+                null, null, null
+            )?.use { c -> if (c.moveToFirst()) { name = c.getString(0); size = if (c.isNull(1)) -1 else c.getLong(1) } }
+            val n = name ?: return uri
+            val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val sel = if (size >= 0) "${MediaStore.Audio.Media.DISPLAY_NAME}=? AND ${MediaStore.Audio.Media.SIZE}=?"
+            else "${MediaStore.Audio.Media.DISPLAY_NAME}=?"
+            val args = if (size >= 0) arrayOf(n, size.toString()) else arrayOf(n)
+            context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), sel, args, null)?.use { c ->
+                if (c.moveToFirst()) return ContentUris.withAppendedId(collection, c.getLong(0))
+            }
+        } catch (_: Exception) {}
+        return uri
+    }
 
     /** Načte knihy znovu (pomalejší; volat mimo hlavní vlákno). */
     fun load(context: Context): List<Book> {

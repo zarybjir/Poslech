@@ -119,7 +119,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val s = PlayerService.instance
-        val book = s?.book ?: Library.cached()?.firstOrNull { it.id == ui.p.lastBook }
+        val book = s?.book ?: lastBookCached()
         if (book == null) {
             title.text = "Žádná kniha"
             chapterText.text = "Klepni na 📚 Knihy a vyber, co chceš poslouchat."
@@ -148,11 +148,30 @@ class MainActivity : Activity() {
         playBtn.text = if (playing) "❚❚  PAUZA" else "▶  HRÁT"
         playBtn.contentDescription = if (playing) "Pauza" else "Hrát"
 
+        val err = s?.lastError
+        if (err != null) {
+            sleepText.visibility = View.VISIBLE
+            sleepText.text = "⚠ $err"
+            return
+        }
         if (s != null && (s.sleepAt > 0 || s.sleepEndOfChapter)) {
             sleepText.visibility = View.VISIBLE
             sleepText.text = if (s.sleepEndOfChapter) "🌙 Vypnu se na konci kapitoly"
             else "🌙 Vypnu se za ${Library.spokenDuration(s.sleepAt - System.currentTimeMillis() + 59_000)}"
         } else sleepText.visibility = View.GONE
+    }
+
+    private var lastLookup: Pair<String, Book?>? = null
+
+    /** Naposledy poslouchaná kniha (i soubor otevřený přes „Otevřít v…“). */
+    private fun lastBookCached(): Book? {
+        val id = ui.p.lastBook
+        if (id.isEmpty()) return null
+        lastLookup?.let { if (it.first == id) return it.second }
+        val b = if (id.startsWith(Library.URI_PREFIX)) Library.find(this, id)
+        else Library.cached()?.firstOrNull { it.id == id }
+        if (b != null || !id.startsWith(Library.URI_PREFIX)) lastLookup = id to b
+        return b
     }
 
     private fun sleepDialog() {

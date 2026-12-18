@@ -266,6 +266,10 @@ class PlayerService : Service() {
         return try { p.duration.toLong().takeIf { it > 0 } ?: fromList } catch (_: Exception) { fromList }
     }
 
+    /** Co se nepovedlo (ukazuje se na obrazovce přehrávače), nebo null. */
+    @Volatile var lastError: String? = null
+        private set
+
     /** Přehrávač nahlásil chybu a už se ho na nic neptáme. */
     @Volatile private var broken = false
     /** Kolikrát po sobě se kapitolu nepodařilo otevřít (ochrana proti přeskakování celé knihy). */
@@ -296,6 +300,7 @@ class PlayerService : Service() {
             if (it !== player) return@setOnPreparedListener
             preparing = false
             failedOpens = 0
+            lastError = null
             if (startMs > 0) it.seekTo(startMs.toInt())
             pausedAt = 0
             updateSession()
@@ -323,8 +328,10 @@ class PlayerService : Service() {
             main.post {
                 if (book?.id != here) return@post
                 if (wasOpening) {
+                    lastError = "Soubor „${ch.name}“ telefon neumí přehrát."
+                    val single = (book?.chapters?.size ?: 0) <= 1
                     // Soubor nejde otevřít → další kapitola (nejvýš 3× po sobě).
-                    if (++failedOpens <= 3) changeChapter(chapter + 1, 0L, wasPlaying)
+                    if (!single && ++failedOpens <= 3) changeChapter(chapter + 1, 0L, wasPlaying)
                     else { failedOpens = 0; releasePlayer(); updateSession(); leaveForeground() }
                 } else {
                     // Chyba během hraní → stejnou kapitolu otevřít znovu na uloženém místě.
@@ -339,6 +346,7 @@ class PlayerService : Service() {
         } catch (_: Exception) {
             preparing = false
             broken = true
+            lastError = "Soubor „${ch.name}“ nejde otevřít."
         }
         updateSession()
     }
